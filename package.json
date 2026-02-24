@@ -1,6 +1,6 @@
 {
 	"name": "@palpateam/n8n-nodes-ringover",
-	"version": "1.0.1",
+	"version": "1.0.2",
 	"description": "n8n node para consumir la API de Ringover, permitiendo gestionar Llamadas, SMS y Contactos.",
 	"license": "MIT",
 	"homepage": "",
