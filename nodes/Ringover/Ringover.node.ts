@@ -117,7 +117,7 @@ export class Ringover implements INodeType {
 							let offset = 0;
 							const pageSize = 100;
 							let response: IDataObject | IDataObject[];
-							/* eslint-disable-next-line no-constant-condition */
+							 
 							while (true) {
 								qs.limit_count = pageSize;
 								qs.limit_offset = offset;
@@ -149,7 +149,7 @@ export class Ringover implements INodeType {
 								const results: IDataObject[] = [];
 								let offset = (additionalFields.offset as number) || 0;
 								let remaining = limit;
-								/* eslint-disable-next-line no-constant-condition */
+								 
 								while (remaining > 0) {
 									qs.limit_count = Math.min(remaining, 100);
 									qs.limit_offset = offset;
@@ -199,7 +199,7 @@ export class Ringover implements INodeType {
 							let offset = 0;
 							const pageSize = 100;
 							let response: IDataObject | IDataObject[];
-							/* eslint-disable-next-line no-constant-condition */
+							 
 							while (true) {
 								qs.limit_count = pageSize;
 								qs.limit_offset = offset;
@@ -230,7 +230,7 @@ export class Ringover implements INodeType {
 								const results: IDataObject[] = [];
 								let offset = (additionalFields.offset as number) || 0;
 								let remaining = limit;
-								/* eslint-disable-next-line no-constant-condition */
+								 
 								while (remaining > 0) {
 									qs.limit_count = Math.min(remaining, 100);
 									qs.limit_offset = offset;
@@ -290,7 +290,7 @@ export class Ringover implements INodeType {
 							let offset = 0;
 							const pageSize = 100;
 							let response: IDataObject | IDataObject[];
-							/* eslint-disable-next-line no-constant-condition */
+							 
 							while (true) {
 								qs.limit_count = pageSize;
 								qs.limit_offset = offset;
@@ -321,7 +321,7 @@ export class Ringover implements INodeType {
 								const results: IDataObject[] = [];
 								let offset = (additionalFields.offset as number) || 0;
 								let remaining = limit;
-								/* eslint-disable-next-line no-constant-condition */
+								 
 								while (remaining > 0) {
 									qs.limit_count = Math.min(remaining, 100);
 									qs.limit_offset = offset;
