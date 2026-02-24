@@ -12,12 +12,12 @@
 		"pbx"
 	],
 	"author": {
-		"name": "Maxime",
-		"email": "maxime@ringover.com"
+		"name": "palpateam",
+		"email": "dev@palpateam.com"
 	},
 	"repository": {
 		"type": "git",
-		"url": ""
+		"url": "https://github.com/Palpateam/n8n-nodes-ringover"
 	},
 	"scripts": {
 		"build": "n8n-node build",
