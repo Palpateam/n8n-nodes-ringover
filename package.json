@@ -1,9 +1,9 @@
 {
 	"name": "@palpateam/n8n-nodes-ringover",
 	"version": "1.0.2",
-	"description": "n8n node para consumir la API de Ringover, permitiendo gestionar Llamadas, SMS y Contactos.",
+	"description": "n8n community node for Ringover API v2, supporting Calls, SMS, Contacts, and Webhooks.",
 	"license": "MIT",
-	"homepage": "",
+	"homepage": "https://github.com/Palpateam/n8n-nodes-ringover#readme",
 	"keywords": [
 		"n8n-community-node-package",
 		"ringover",

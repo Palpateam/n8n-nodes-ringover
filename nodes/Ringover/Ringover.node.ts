@@ -4,16 +4,19 @@ import {
 	INodeType,
 	INodeTypeDescription,
 	IDataObject,
+	NodeConnectionTypes,
+	NodeOperationError,
 } from 'n8n-workflow';
 
-import { ringoverApiRequest } from './GenericFunctions';
+import { ringoverApiRequest, ringoverApiRequestAllItems } from './GenericFunctions';
 
 import { callFields, callOperations } from './descriptions/CallDescription';
 import { smsFields, smsOperations } from './descriptions/SmsDescription';
 import { contactFields, contactOperations } from './descriptions/ContactDescription';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const setTimeout: (fn: (...args: any[]) => void, ms: number) => any;
+function formatRingoverDate(dateValue: string): string {
+	return `${dateValue.split('.')[0].replace('Z', '')}+00:00`;
+}
 
 export class Ringover implements INodeType {
 	description: INodeTypeDescription = {
@@ -28,8 +31,8 @@ export class Ringover implements INodeType {
 		defaults: {
 			name: 'Ringover',
 		},
-		inputs: ['main'],
-		outputs: ['main'],
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [
 			{
 				name: 'ringoverApi',
@@ -85,285 +88,155 @@ export class Ringover implements INodeType {
 
 		for (let i = 0; i < items.length; i++) {
 			try {
-				let responseData;
+				let responseData: unknown;
 
 				if (resource === 'call') {
 					if (operation === 'makeCall') {
 						const fromNumber = this.getNodeParameter('fromNumber', i) as string;
 						const toNumber = this.getNodeParameter('toNumber', i) as string;
 
-						const body: IDataObject = {
+						responseData = await ringoverApiRequest.call(this, 'POST', '/callback', {
 							from_number: fromNumber,
 							to_number: toNumber,
-						};
-
-						responseData = await ringoverApiRequest.call(this, 'POST', '/callback', body);
-					}
-					if (operation === 'getAll') {
+						});
+					} else if (operation === 'getAll') {
 						const returnAll = this.getNodeParameter('returnAll', i) as boolean;
 						const limit = this.getNodeParameter('limit', i, 50) as number;
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						const qs: IDataObject = {};
 
 						if (additionalFields.start_date) {
-							qs.start_date = (additionalFields.start_date as string).split('.')[0].replace('Z', '') + '+00:00';
+							qs.start_date = formatRingoverDate(additionalFields.start_date as string);
 						}
 						if (additionalFields.end_date) {
-							qs.end_date = (additionalFields.end_date as string).split('.')[0].replace('Z', '') + '+00:00';
+							qs.end_date = formatRingoverDate(additionalFields.end_date as string);
 						}
 
-						if (returnAll) {
-							const results: IDataObject[] = [];
-							let offset = 0;
-							const pageSize = 100;
-							let response: IDataObject | IDataObject[];
-							 
-							while (true) {
-								qs.limit_count = pageSize;
-								qs.limit_offset = offset;
-								response = (await ringoverApiRequest.call(this, 'GET', '/calls', {}, qs)) as IDataObject | IDataObject[];
-
-								let responseArray: IDataObject[] = [];
-								if (Array.isArray(response)) {
-									responseArray = response;
-								} else if (response && typeof response === 'object') {
-									responseArray = (response.call_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-								}
-
-								results.push(...responseArray);
-								if (responseArray.length < pageSize) break;
-								offset += responseArray.length;
-								await new Promise(resolve => setTimeout(resolve, 550));
-							}
-							responseData = results;
-						} else {
-							if (limit <= 100) {
-								qs.limit_count = limit;
-								if (additionalFields.offset) qs.limit_offset = additionalFields.offset;
-								responseData = await ringoverApiRequest.call(this, 'GET', '/calls', {}, qs);
-
-								if (responseData && typeof responseData === 'object' && !Array.isArray(responseData)) {
-									responseData = (responseData as IDataObject).call_list || (responseData as IDataObject).data || Object.values(responseData as IDataObject).find(v => Array.isArray(v)) || responseData;
-								}
-							} else {
-								const results: IDataObject[] = [];
-								let offset = (additionalFields.offset as number) || 0;
-								let remaining = limit;
-								 
-								while (remaining > 0) {
-									qs.limit_count = Math.min(remaining, 100);
-									qs.limit_offset = offset;
-									const response = (await ringoverApiRequest.call(this, 'GET', '/calls', {}, qs)) as IDataObject | IDataObject[];
-
-									let responseArray: IDataObject[] = [];
-									if (Array.isArray(response)) {
-										responseArray = response;
-									} else if (response && typeof response === 'object') {
-										responseArray = (response.call_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-									}
-
-									results.push(...responseArray);
-									if (responseArray.length < qs.limit_count || results.length >= limit) break;
-									offset += responseArray.length;
-									remaining -= responseArray.length;
-									await new Promise(resolve => setTimeout(resolve, 550));
-								}
-								responseData = results;
-							}
-						}
+						responseData = await ringoverApiRequestAllItems.call(
+							this,
+							'/calls',
+							'call_list',
+							qs,
+							returnAll,
+							limit,
+							(additionalFields.offset as number) || 0,
+						);
 					}
-				}
-
-				if (resource === 'sms') {
+				} else if (resource === 'sms') {
 					if (operation === 'send') {
 						const fromNumber = this.getNodeParameter('fromNumber', i) as string;
 						const toNumber = this.getNodeParameter('toNumber', i) as string;
 						const content = this.getNodeParameter('content', i) as string;
 
-						const body: IDataObject = {
+						responseData = await ringoverApiRequest.call(this, 'POST', '/push/sms', {
 							from_number: fromNumber,
 							to_number: toNumber,
 							content,
-						};
-
-						responseData = await ringoverApiRequest.call(this, 'POST', '/push/sms', body);
-					}
-					if (operation === 'getAll') {
+						});
+					} else if (operation === 'getAll') {
 						const returnAll = this.getNodeParameter('returnAll', i) as boolean;
 						const limit = this.getNodeParameter('limit', i, 50) as number;
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
-						const qs: IDataObject = {};
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 
-						if (returnAll) {
-							const results: IDataObject[] = [];
-							let offset = 0;
-							const pageSize = 100;
-							let response: IDataObject | IDataObject[];
-							 
-							while (true) {
-								qs.limit_count = pageSize;
-								qs.limit_offset = offset;
-								response = (await ringoverApiRequest.call(this, 'GET', '/push/sms', {}, qs)) as IDataObject | IDataObject[];
-
-								let responseArray: IDataObject[] = [];
-								if (Array.isArray(response)) {
-									responseArray = response;
-								} else if (response && typeof response === 'object') {
-									responseArray = (response.sms_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-								}
-
-								results.push(...responseArray);
-								if (responseArray.length < pageSize) break;
-								offset += responseArray.length;
-								await new Promise(resolve => setTimeout(resolve, 550));
-							}
-							responseData = results;
-						} else {
-							if (limit <= 100) {
-								qs.limit_count = limit;
-								if (additionalFields.offset) qs.limit_offset = additionalFields.offset;
-								responseData = await ringoverApiRequest.call(this, 'GET', '/push/sms', {}, qs);
-								if (responseData && typeof responseData === 'object' && !Array.isArray(responseData)) {
-									responseData = (responseData as IDataObject).sms_list || (responseData as IDataObject).data || Object.values(responseData as IDataObject).find(v => Array.isArray(v)) || responseData;
-								}
-							} else {
-								const results: IDataObject[] = [];
-								let offset = (additionalFields.offset as number) || 0;
-								let remaining = limit;
-								 
-								while (remaining > 0) {
-									qs.limit_count = Math.min(remaining, 100);
-									qs.limit_offset = offset;
-									const response = (await ringoverApiRequest.call(this, 'GET', '/push/sms', {}, qs)) as IDataObject | IDataObject[];
-
-									let responseArray: IDataObject[] = [];
-									if (Array.isArray(response)) {
-										responseArray = response;
-									} else if (response && typeof response === 'object') {
-										responseArray = (response.sms_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-									}
-
-									results.push(...responseArray);
-									if (responseArray.length < qs.limit_count || results.length >= limit) break;
-									offset += responseArray.length;
-									remaining -= responseArray.length;
-									await new Promise(resolve => setTimeout(resolve, 550));
-								}
-								responseData = results;
-							}
-						}
+						responseData = await ringoverApiRequestAllItems.call(
+							this,
+							'/push/sms',
+							'sms_list',
+							{},
+							returnAll,
+							limit,
+							(additionalFields.offset as number) || 0,
+						);
 					}
-				}
-
-				if (resource === 'contact') {
+				} else if (resource === 'contact') {
 					if (operation === 'create') {
 						const firstname = this.getNodeParameter('firstname', i) as string;
 						const lastname = this.getNodeParameter('lastname', i) as string;
 						const email = this.getNodeParameter('email', i) as string;
-						
+						const phoneNumbers = this.getNodeParameter('phoneNumbers', i, []) as string[];
+
 						const body: IDataObject = {};
 						if (firstname) body.firstname = firstname;
 						if (lastname) body.lastname = lastname;
 						if (email) body.email = email;
-
-						const phoneNumbers = this.getNodeParameter('phoneNumbers', i, []) as string[];
-						if (phoneNumbers && phoneNumbers.length > 0) {
+						if (phoneNumbers.length > 0) {
 							body.phone_numbers = phoneNumbers;
 						}
 
 						responseData = await ringoverApiRequest.call(this, 'POST', '/contacts', body);
-					}
-					if (operation === 'get') {
+					} else if (operation === 'get') {
 						const contactId = this.getNodeParameter('contactId', i) as string;
-						responseData = await ringoverApiRequest.call(this, 'GET', `/contacts/${contactId}`);
-					}
-					if (operation === 'getAll') {
+						responseData = await ringoverApiRequest.call(
+							this,
+							'GET',
+							`/contacts/${encodeURIComponent(contactId)}`,
+						);
+					} else if (operation === 'getAll') {
 						const returnAll = this.getNodeParameter('returnAll', i) as boolean;
 						const limit = this.getNodeParameter('limit', i, 50) as number;
-						const additionalFields = this.getNodeParameter('additionalFields', i) as IDataObject;
+						const additionalFields = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
 						const qs: IDataObject = {};
 
-						if (additionalFields.q) qs.q = additionalFields.q;
-
-						if (returnAll) {
-							const results: IDataObject[] = [];
-							let offset = 0;
-							const pageSize = 100;
-							let response: IDataObject | IDataObject[];
-							 
-							while (true) {
-								qs.limit_count = pageSize;
-								qs.limit_offset = offset;
-								response = (await ringoverApiRequest.call(this, 'GET', '/contacts', {}, qs)) as IDataObject | IDataObject[];
-
-								let responseArray: IDataObject[] = [];
-								if (Array.isArray(response)) {
-									responseArray = response;
-								} else if (response && typeof response === 'object') {
-									responseArray = (response.contact_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-								}
-
-								results.push(...responseArray);
-								if (responseArray.length < pageSize) break;
-								offset += responseArray.length;
-								await new Promise(resolve => setTimeout(resolve, 550));
-							}
-							responseData = results;
-						} else {
-							if (limit <= 100) {
-								qs.limit_count = limit;
-								if (additionalFields.offset) qs.limit_offset = additionalFields.offset;
-								responseData = await ringoverApiRequest.call(this, 'GET', '/contacts', {}, qs);
-								if (responseData && typeof responseData === 'object' && !Array.isArray(responseData)) {
-									responseData = (responseData as IDataObject).contact_list || (responseData as IDataObject).data || Object.values(responseData as IDataObject).find(v => Array.isArray(v)) || responseData;
-								}
-							} else {
-								const results: IDataObject[] = [];
-								let offset = (additionalFields.offset as number) || 0;
-								let remaining = limit;
-								 
-								while (remaining > 0) {
-									qs.limit_count = Math.min(remaining, 100);
-									qs.limit_offset = offset;
-									const response = (await ringoverApiRequest.call(this, 'GET', '/contacts', {}, qs)) as IDataObject | IDataObject[];
-
-									let responseArray: IDataObject[] = [];
-									if (Array.isArray(response)) {
-										responseArray = response;
-									} else if (response && typeof response === 'object') {
-										responseArray = (response.contact_list as IDataObject[]) || (response.data as IDataObject[]) || (Object.values(response).find(v => Array.isArray(v)) as IDataObject[]) || [];
-									}
-
-									results.push(...responseArray);
-									if (responseArray.length < qs.limit_count || results.length >= limit) break;
-									offset += responseArray.length;
-									remaining -= responseArray.length;
-									await new Promise(resolve => setTimeout(resolve, 550));
-								}
-								responseData = results;
-							}
+						if (additionalFields.q) {
+							qs.q = additionalFields.q;
 						}
-					}
-					if (operation === 'update') {
+
+						responseData = await ringoverApiRequestAllItems.call(
+							this,
+							'/contacts',
+							'contact_list',
+							qs,
+							returnAll,
+							limit,
+							(additionalFields.offset as number) || 0,
+						);
+					} else if (operation === 'update') {
 						const contactId = this.getNodeParameter('contactId', i) as string;
-						const updateFields = this.getNodeParameter('updateFields', i) as IDataObject;
-						
-						const body = { ...updateFields };
-						responseData = await ringoverApiRequest.call(this, 'PUT', `/contacts/${contactId}`, body);
+						const rawUpdateFields = this.getNodeParameter('updateFields', i) as unknown;
+
+						let parsedFields: IDataObject;
+						if (typeof rawUpdateFields === 'string') {
+							try {
+								parsedFields = JSON.parse(rawUpdateFields) as IDataObject;
+							} catch {
+								throw new NodeOperationError(
+									this.getNode(),
+									'Update Fields must be a valid JSON object',
+									{ itemIndex: i },
+								);
+							}
+						} else {
+							parsedFields = rawUpdateFields as IDataObject;
+						}
+
+						if (!parsedFields || typeof parsedFields !== 'object' || Array.isArray(parsedFields)) {
+							throw new NodeOperationError(
+								this.getNode(),
+								'Update Fields must be a JSON object',
+								{ itemIndex: i },
+							);
+						}
+
+						responseData = await ringoverApiRequest.call(
+							this,
+							'PUT',
+							`/contacts/${encodeURIComponent(contactId)}`,
+							{ ...parsedFields },
+						);
 					}
 				}
 
+				const normalizedData = (responseData ?? {}) as IDataObject | IDataObject[];
 				const executionData = this.helpers.constructExecutionMetaData(
-					this.helpers.returnJsonArray(responseData as IDataObject[]),
+					this.helpers.returnJsonArray(normalizedData),
 					{ itemData: { item: i } },
 				);
 				returnData.push(...executionData);
-
 			} catch (error) {
 				if (this.continueOnFail()) {
 					returnData.push({
 						json: {
-							error: error.message,
+							error: error instanceof Error ? error.message : String(error),
 						},
 						pairedItem: {
 							item: i,
@@ -374,6 +247,7 @@ export class Ringover implements INodeType {
 				}
 			}
 		}
+
 		return [returnData];
 	}
 }
